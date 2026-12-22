@@ -38,6 +38,7 @@ import io.camunda.zeebe.broker.test.TestActorSchedulerFactory;
 import io.camunda.zeebe.broker.test.TestBrokerClientFactory;
 import io.camunda.zeebe.broker.test.TestClusterFactory;
 import io.camunda.zeebe.broker.test.TestEngineFactory;
+import io.camunda.zeebe.cluster.gossip.ClusterGossiper;
 import io.camunda.zeebe.dynamic.nodeid.NodeIdProvider;
 import io.camunda.zeebe.engine.api.FanoutFactories;
 import io.camunda.zeebe.exporter.api.context.Context;
@@ -128,7 +129,8 @@ final class PhysicalTenantPartitionManagerIT {
     final var tenants = exporterContexts.keySet();
     final var meterRegistry = new SimpleMeterRegistry();
     final var cluster = TestClusterFactory.createAtomixCluster(cfg, meterRegistry);
-    try (final var scheduler = TestActorSchedulerFactory.ofBrokerConfig(cfg);
+    try (final var gossiper = TestClusterFactory.createClusterGossiper(cluster);
+        final var scheduler = TestActorSchedulerFactory.ofBrokerConfig(cfg);
         final var client = TestBrokerClientFactory.createBrokerClient(cluster, scheduler);
         final var pools =
             spy(
@@ -162,6 +164,7 @@ final class PhysicalTenantPartitionManagerIT {
               scheduler,
               pools,
               cluster,
+              gossiper,
               client,
               meterRegistry,
               OpenTelemetry.noop(),
@@ -391,9 +394,11 @@ final class PhysicalTenantPartitionManagerIT {
             () -> {
               final var actorScheduler = TestActorSchedulerFactory.ofBrokerConfig(rootCfg);
               AtomixCluster atomixCluster = null;
+              ClusterGossiper clusterGossiper = null;
               BrokerClient brokerClient = null;
               try {
                 atomixCluster = TestClusterFactory.createAtomixCluster(rootCfg, METER_REGISTRY);
+                clusterGossiper = TestClusterFactory.createClusterGossiper(atomixCluster);
                 brokerClient =
                     TestBrokerClientFactory.createBrokerClient(atomixCluster, actorScheduler);
                 final var systemContext =
@@ -407,6 +412,7 @@ final class PhysicalTenantPartitionManagerIT {
                             tenant2Cfg),
                         actorScheduler,
                         atomixCluster,
+                        clusterGossiper,
                         brokerClient,
                         new SimpleMeterRegistry(),
                         EngineSecurityConfigurations.unauthenticatedAndUnauthorized(),
@@ -425,6 +431,9 @@ final class PhysicalTenantPartitionManagerIT {
               } finally {
                 if (brokerClient != null) {
                   brokerClient.close();
+                }
+                if (clusterGossiper != null) {
+                  clusterGossiper.close();
                 }
                 if (atomixCluster != null) {
                   atomixCluster.stop().join();
@@ -447,6 +456,7 @@ final class PhysicalTenantPartitionManagerIT {
     brokerCfg.init(tmp.toAbsolutePath().toString());
     final var actorScheduler = TestActorSchedulerFactory.ofBrokerConfig(brokerCfg);
     final var atomixCluster = TestClusterFactory.createAtomixCluster(brokerCfg, METER_REGISTRY);
+    final var clusterGossiper = TestClusterFactory.createClusterGossiper(atomixCluster);
     final var brokerClient =
         TestBrokerClientFactory.createBrokerClient(atomixCluster, actorScheduler);
     final var systemContext =
@@ -456,6 +466,7 @@ final class PhysicalTenantPartitionManagerIT {
             null,
             actorScheduler,
             atomixCluster,
+            clusterGossiper,
             brokerClient,
             new SimpleMeterRegistry(),
             EngineSecurityConfigurations.unauthenticatedAndUnauthorized(),
