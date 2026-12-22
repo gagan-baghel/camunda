@@ -12,6 +12,7 @@ import io.camunda.zeebe.util.VersionUtil;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -241,6 +242,36 @@ public final class ClusterBehavior {
       }
     }
     return true;
+  }
+
+  /**
+   * The ordinals of {@code enabled} that {@code supported} lacks, in ascending order. It is empty
+   * exactly when {@link #isSuperset isSuperset(supported, enabled)} is {@code true}. Like {@link
+   * #isSuperset}, it ignores the behavior versions, and counts ordinals that the catalog of this
+   * binary does not list.
+   *
+   * <p>Examples, with each set written as its ordinals:
+   *
+   * <pre>
+   * missing({0, 1, 2, 5}, {0, 2})  == []      // every enabled ordinal is supported
+   * missing({0, 1, 2}, {0, 3, 7})  == [3, 7]  // 3 and 7 are enabled but not supported
+   * missing({}, {0, 1})            == [0, 1]  // the empty set lacks every enabled ordinal
+   * </pre>
+   *
+   * @param supported the set that should contain the other one, for example the capabilities that
+   *     this binary supports
+   * @param enabled the set to look for in {@code supported}, for example the capabilities that the
+   *     cluster has enabled
+   * @return the ordinals of {@code enabled} that are not in {@code supported}
+   */
+  public static int[] missing(final ClusterBehavior supported, final ClusterBehavior enabled) {
+    // every ordinal below the first unsupported one is in the supported set
+    return IntStream.rangeClosed(
+            supported.firstUnsupportedCapability, enabled.lastSupportedCapability)
+        .filter(
+            ordinal ->
+                enabled.isCapabilityEnabled(ordinal) && !supported.isCapabilityEnabled(ordinal))
+        .toArray();
   }
 
   /**

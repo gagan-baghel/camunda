@@ -512,6 +512,74 @@ final class ClusterBehaviorTest {
   }
 
   @Test
+  void shouldMissNothingWhenTheSupportedSetContainsTheEnabledSet() {
+    // given
+    final var supported = ClusterBehavior.ofOrdinals(V1, 0, 1, 2, 5);
+
+    // when, then
+    assertSoftly(
+        softly -> {
+          softly
+              .assertThat(ClusterBehavior.missing(supported, ClusterBehavior.ofOrdinals(V1, 0, 5)))
+              .as("a subset of the supported set")
+              .isEmpty();
+          softly
+              .assertThat(ClusterBehavior.missing(supported, supported))
+              .as("the supported set itself")
+              .isEmpty();
+          softly
+              .assertThat(ClusterBehavior.missing(supported, ClusterBehavior.empty()))
+              .as("the empty set")
+              .isEmpty();
+          softly
+              .assertThat(
+                  ClusterBehavior.missing(supported, ClusterBehavior.ofOrdinals(V2, 0, 1, 2, 5)))
+              .as("the same ordinals with a newer version")
+              .isEmpty();
+        });
+  }
+
+  @Test
+  void shouldListTheMissingOrdinalsInAscendingOrder() {
+    // given the enabled set has 3, 4 and 10_000, which the supported set lacks, and no catalog
+    // lists 10_000
+    final var supported = ClusterBehavior.ofOrdinals(V1, 0, 1, 2, 5);
+    final var enabled = ClusterBehavior.ofOrdinals(V1, 10_000, 4, 0, 5, 3);
+
+    // when
+    final var missing = ClusterBehavior.missing(supported, enabled);
+
+    // then
+    assertThat(missing).containsExactly(3, 4, 10_000);
+  }
+
+  @Test
+  void shouldListTheMissingOrdinalsAcrossWords() {
+    // given the supported set implies 0 to 129 and stores 140 and 200, the enabled set implies 0
+    // to 141 and stores 300
+    final var supported = ClusterBehavior.ofOrdinals(V1, concat(range(0, 130), 140, 200));
+    final var enabled = ClusterBehavior.ofOrdinals(V1, concat(range(0, 142), 300));
+
+    // when
+    final var missing = ClusterBehavior.missing(supported, enabled);
+
+    // then
+    assertThat(missing).containsExactly(concat(range(130, 140), 141, 300));
+  }
+
+  @Test
+  void shouldMissEveryEnabledOrdinalWhenNothingIsSupported() {
+    // given
+    final var enabled = ClusterBehavior.ofOrdinals(V1, 0, 1, 5);
+
+    // when
+    final var missing = ClusterBehavior.missing(ClusterBehavior.empty(), enabled);
+
+    // then
+    assertThat(missing).containsExactly(0, 1, 5);
+  }
+
+  @Test
   void shouldCompareTwoSets() {
     // given
     final int[] ordinals = concat(range(0, 70), 100);
